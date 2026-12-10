@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#071426">
+<title>Car Braking</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#071426;color:#fff;font-family:system-ui,Arial,sans-serif;touch-action:none}
+#wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px;gap:8px}
+header{width:min(100%,520px);display:flex;justify-content:space-between;align-items:center;font-weight:800;letter-spacing:.5px}
+.pill{background:#142b46;border:1px solid #294b70;border-radius:999px;padding:7px 12px;font-size:14px}
+#gamebox{position:relative;width:min(100%,520px);aspect-ratio:9/14;max-height:76vh;border:2px solid #284866;border-radius:18px;overflow:hidden;box-shadow:0 15px 50px #0009;background:#15314b}
+canvas{width:100%;height:100%;display:block}
+.overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;background:#061426d9}
+h1{font-size:clamp(32px,8vw,48px);margin:0 0 8px;color:#ffcc43;text-shadow:0 3px 0 #8b4515}
+p{line-height:1.45;color:#d8e8f6;max-width:300px}
+button{border:0;border-radius:14px;padding:14px 24px;background:#ffca3a;color:#17243a;font-weight:900;font-size:17px;box-shadow:0 4px 0 #b77916}
+button:active{transform:translateY(2px);box-shadow:0 2px 0 #b77916}
+#brake{width:min(100%,520px);height:64px;background:#e63946;color:white;font-size:20px;letter-spacing:1px;box-shadow:0 5px 0 #8f1e2b;touch-action:none}
+#hint{font-size:12px;color:#9db5cb;text-align:center}
+</style>
+</head>
+<body>
+<div id="wrap">
+<header><span>🚗 CAR BRAKING</span><span class="pill">SCORE <b id="score">0</b></span><span class="pill">BEST <b id="best">0</b></span></header>
+<div id="gamebox">
+<canvas id="c" width="450" height="700" aria-label="Car braking game"></canvas>
+<div class="overlay" id="start">
+<h1>CAR BRAKING</h1><p>Watch the road. Brake just before the obstacle reaches your car. Every clean stop earns points.</p><button id="startBtn">START GAME</button><p>Tap BRAKE or press SPACE.</p>
+</div>
+<div class="overlay" id="over" hidden>
+<h1>CRASH!</h1><p id="result">Your score: 0</p><button id="againBtn">TRY AGAIN</button>
+</div>
+</div>
+<button id="brake">BRAKE</button>
+<div id="hint">Tap and hold BRAKE at the right moment • Avoid the barriers</div>
+</div>
+<script>
+(()=>{
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+const scoreEl=document.getElementById('score'),bestEl=document.getElementById('best');
+const start=document.getElementById('start'),over=document.getElementById('over');
+const brakeBtn=document.getElementById('brake');
+let running=false,score=0,best=Number(localStorage.getItem('cb_best')||0),speed=5,obstacles=[],roadOffset=0,last=0,spawn=0,braking=false,carY=555,flash=0;
+bestEl.textContent=best;
+function road(){
+ ctx.fillStyle='#27633e';ctx.fillRect(0,0,450,700);
+ ctx.fillStyle='#343c49';ctx.fillRect(55,0,340,700);
+ ctx.fillStyle='#e8e8e8';ctx.fillRect(65,0,5,700);ctx.fillRect(380,0,5,700);
+ ctx.fillStyle='#f7d65c';
+ for(let y=-50;y<750;y+=100){ctx.fillRect(220,y+roadOffset,10,55)}
+ ctx.fillStyle='#26313d';ctx.fillRect(75,0,8,700);ctx.fillRect(367,0,8,700);
+}
+function car(x,y,color='#2e9bff',player=false){
+ ctx.fillStyle='#111a24';ctx.fillRect(x-23,y+23,8,22);ctx.fillRect(x+15,y+23,8,22);
+ ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x-20,y,40,62,9);ctx.fill();
+ ctx.fillStyle='#bceaff';ctx.beginPath();ctx.roundRect(x-14,y+9,28,19,5);ctx.fill();
+ ctx.fillStyle='#ffefaa';ctx.fillRect(x-15,y+48,8,5);ctx.fillRect(x+7,y+48,8,5);
+ if(player&&braking){ctx.fillStyle='#ff2525';ctx.fillRect(x-16,y+56,9,5);ctx.fillRect(x+7,y+56,9,5)}
+}
+function obstacle(o){
+ if(o.type==='barrier'){
+ ctx.fillStyle='#f3f3f3';ctx.fillRect(o.x-32,o.y,64,32);
+ ctx.fillStyle='#ed3945';for(let i=0;i<4;i++){ctx.save();ctx.translate(o.x-29+i*18,o.y);ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(12,0);ctx.lineTo(2,32);ctx.lineTo(-10,32);ctx.closePath();ctx.fill();ctx.restore()}
+ }else car(o.x,o.y,'#ff9f1c');
+}
+function draw(){
+ road();
+ obstacles.forEach(obstacle);
+ car(225,carY,'#2e9bff',true);
+ if(flash>0){ctx.fillStyle=`rgba(255,40,40,${flash/20})`;ctx.fillRect(0,0,450,700);flash--}
+}
+function reset(){score=0;speed=5;obstacles=[];spawn=0;roadOffset=0;scoreEl.textContent=0;carY=555;flash=0}
+function end(){running=false;over.hidden=false;document.getElementById('result').textContent=`Your score: ${score} • Best: ${best}`;if(score>best){best=score;localStorage.setItem('cb_best',best);bestEl.textContent=best}}
+function loop(t){
+ if(!running)return;let dt=Math.min((t-last)/16.67||1,2);last=t;
+ roadOffset=(roadOffset+(braking?speed*.45:speed)*dt)%100;
+ spawn+=dt;
+ if(spawn>Math.max(34,78-score*.35)){spawn=0;let lane=[145,225,305][Math.floor(Math.random()*3)];obstacles.push({x:lane,y:-70,type:Math.random()<.55?'barrier':'car',passed:false})}
+ for(let o of obstacles){
+   o.y+=(braking?speed*.48:speed)*dt;
+   if(!o.passed&&o.y>carY+55){o.passed=true;if(Math.abs(o.x-225)<48){if(braking){score+=1;scoreEl.textContent=score}else{flash=12;end();break}}else{score+=1;scoreEl.textContent=score}}
+   if(o.y>carY-10&&o.y<carY+45&&Math.abs(o.x-225)<42){if(!braking){flash=18;end();break}else if(!o.passed){o.passed=true;score+=2;scoreEl.textContent=score}}
+ }
+ obstacles=obstacles.filter(o=>o.y<760);
+ if(score>0&&score%8===0)speed=Math.min(10,5+Math.floor(score/8)*.45);
+ draw();if(running)requestAnimationFrame(loop);
+}
+function begin(){reset();start.hidden=true;over.hidden=true;running=true;last=performance.now();requestAnimationFrame(loop)}
+document.getElementById('startBtn').addEventListener('click',begin);
+document.getElementById('againBtn').addEventListener('click',begin);
+function down(e){e.preventDefault();braking=true}function up(e){e.preventDefault();braking=false}
+brakeBtn.addEventListener('pointerdown',down);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);
+window.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();braking=true}});window.addEventListener('keyup',e=>{if(e.code==='Space')braking=false});
+draw();
+})();
+</script>
+</body>
+</html>
